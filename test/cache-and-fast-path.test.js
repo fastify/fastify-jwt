@@ -1,9 +1,10 @@
 'use strict'
 
-const { test } = require('node:test')
+const { test, mock } = require('node:test')
 const { generateKeyPairSync } = require('node:crypto')
 const Fastify = require('fastify')
-const { createSigner, TokenError } = require('fast-jwt')
+const fastJwt = require('fast-jwt')
+const { createSigner, TokenError } = fastJwt
 const jwt = require('..')
 
 const secret = 'cache-and-fast-path-secret'
@@ -570,4 +571,54 @@ test('jwtVerify catches formatUser errors across static fast path, trusted hooks
   })
   t.assert.strictEqual(slowCallbackRes.statusCode, 500)
   t.assert.strictEqual(slowCallbackRes.json().message, 'formatUser failed')
+})
+
+test('static secret: counts createSigner calls to verify global signer is reused without recompilation', async function (t) {
+  const createSignerMock = mock.method(fastJwt, 'createSigner')
+  delete require.cache[require.resolve('..')]
+  const freshJwt = require('..')
+
+  t.after(() => {
+    createSignerMock.mock.restore()
+    delete require.cache[require.resolve('..')]
+  })
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  await fastify.register(freshJwt, { secret })
+  t.assert.strictEqual(createSignerMock.mock.callCount(), 1, 'createSigner called once at plugin registration')
+
+  fastify.get('/sign-promise', async function (_request, reply) {
+    const token = await reply.jwtSign({ user: 'alice' })
+    return { token }
+  })
+
+  fastify.get('/sign-callback', function (_request, reply) {
+    reply.jwtSign({ user: 'bob' }, function (err, token) {
+      if (err) return reply.send(err)
+      reply.send({ token })
+    })
+  })
+
+  fastify.get('/sign-custom', async function (_request, reply) {
+    const token = await reply.jwtSign({ user: 'charlie' }, { sign: { jti: 'custom-123' } })
+    return { token }
+  })
+
+  await fastify.ready()
+
+  // Multiple promise-mode calls without per-call options reuse the global signer
+  await fastify.inject({ method: 'GET', url: '/sign-promise' })
+  await fastify.inject({ method: 'GET', url: '/sign-promise' })
+  t.assert.strictEqual(createSignerMock.mock.callCount(), 1, 'no additional createSigner calls for promise mode')
+
+  // Multiple callback-mode calls without per-call options reuse the global signer
+  await fastify.inject({ method: 'GET', url: '/sign-callback' })
+  await fastify.inject({ method: 'GET', url: '/sign-callback' })
+  t.assert.strictEqual(createSignerMock.mock.callCount(), 1, 'no additional createSigner calls for callback mode')
+
+  // Custom per-call options create a new signer for that specific request
+  await fastify.inject({ method: 'GET', url: '/sign-custom' })
+  t.assert.strictEqual(createSignerMock.mock.callCount(), 2, 'createSigner called once for custom options')
 })
