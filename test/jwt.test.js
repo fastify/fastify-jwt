@@ -304,6 +304,134 @@ test('register', async function (t) {
   })
 })
 
+test('reply.jwtSign in callback mode with dynamic secret', async function (t) {
+  await t.test('secret as a function with callback', async function (t) {
+    const fastify = Fastify()
+    fastify.register(jwt, {
+      secret: function (_request, _payload, callback) {
+        callback(null, 'some-secret')
+      }
+    })
+
+    fastify.post('/sign', function (request, reply) {
+      reply.jwtSign(request.body, function (err, token) {
+        if (err) return reply.send(err)
+        reply.send({ token })
+      })
+    })
+
+    fastify.get('/verify', function (request) {
+      return request.jwtVerify()
+    })
+
+    await fastify.ready()
+
+    const signResponse = await fastify.inject({
+      method: 'post',
+      url: '/sign',
+      payload: { foo: 'bar' }
+    })
+
+    t.assert.strictEqual(signResponse.statusCode, 200)
+    const token = JSON.parse(signResponse.payload).token
+    t.assert.ok(token)
+
+    const verifyResponse = await fastify.inject({
+      method: 'get',
+      url: '/verify',
+      headers: {
+        authorization: `Bearer ${token}`
+      }
+    })
+    t.assert.strictEqual(verifyResponse.statusCode, 200)
+    t.assert.strictEqual(JSON.parse(verifyResponse.payload).foo, 'bar')
+  })
+
+  await t.test('secret as an async function', async function (t) {
+    const fastify = Fastify()
+    fastify.register(jwt, {
+      secret: async function (_request, _payload) {
+        return 'some-secret'
+      }
+    })
+
+    fastify.post('/sign', function (request, reply) {
+      reply.jwtSign(request.body, function (err, token) {
+        if (err) return reply.send(err)
+        reply.send({ token })
+      })
+    })
+
+    fastify.get('/verify', function (request) {
+      return request.jwtVerify()
+    })
+
+    await fastify.ready()
+
+    const signResponse = await fastify.inject({
+      method: 'post',
+      url: '/sign',
+      payload: { foo: 'bar' }
+    })
+
+    t.assert.strictEqual(signResponse.statusCode, 200)
+    const token = JSON.parse(signResponse.payload).token
+    t.assert.ok(token)
+
+    const verifyResponse = await fastify.inject({
+      method: 'get',
+      url: '/verify',
+      headers: {
+        authorization: `Bearer ${token}`
+      }
+    })
+    t.assert.strictEqual(verifyResponse.statusCode, 200)
+    t.assert.strictEqual(JSON.parse(verifyResponse.payload).foo, 'bar')
+  })
+
+  await t.test('with null options and dynamic secret callback', async function (t) {
+    const fastify = Fastify()
+    fastify.register(jwt, {
+      secret: function (_request, _payload, callback) {
+        callback(null, 'some-secret')
+      }
+    })
+
+    fastify.post('/sign', function (request, reply) {
+      reply.jwtSign(request.body, null, function (err, token) {
+        if (err) return reply.send(err)
+        reply.send({ token })
+      })
+    })
+
+    fastify.get('/verify', function (request) {
+      return request.jwtVerify()
+    })
+
+    await fastify.ready()
+
+    const signResponse = await fastify.inject({
+      method: 'post',
+      url: '/sign',
+      payload: { foo: 'bar' }
+    })
+
+    t.assert.strictEqual(signResponse.statusCode, 200)
+    const token = JSON.parse(signResponse.payload).token
+    t.assert.ok(token)
+
+    const verifyResponse = await fastify.inject({
+      method: 'get',
+      url: '/verify',
+      headers: {
+        authorization: `Bearer ${token}`
+      }
+    })
+    t.assert.strictEqual(verifyResponse.statusCode, 200)
+    t.assert.strictEqual(JSON.parse(verifyResponse.payload).foo, 'bar')
+  })
+})
+
 test('sign and verify with HS-secret', async function (t) {
   t.plan(2)
 
@@ -3175,4 +3303,28 @@ test('local sign options should not overwrite global sign options', async functi
   t.assert.ok(calculatedDifference >= tokensDifference && calculatedDifference <= tokensDifference + 5)
 
   t.assert.strictEqual(fastify.jwt.options.sign.expiresIn, '15m')
+})
+
+test('"expiresIn" and "notBefore" take precedence over "exp" and "nbf" in the payload', async function (t) {
+  t.plan(6)
+
+  const fastify = Fastify()
+  fastify.register(jwt, { secret: 'test' })
+  await fastify.ready()
+
+  const oneHourInSeconds = 60 * 60
+  const nowInSeconds = Math.floor(Date.now() / 1000)
+  const payloadClaim = nowInSeconds + 24 * oneHourInSeconds
+
+  const withExpiresIn = fastify.jwt.decode(fastify.jwt.sign({ foo: 'bar', exp: payloadClaim }, { expiresIn: '1h' }))
+  t.assert.notStrictEqual(withExpiresIn.exp, payloadClaim)
+  t.assert.ok(Math.abs(withExpiresIn.exp - (nowInSeconds + oneHourInSeconds)) <= 5)
+
+  const withNotBefore = fastify.jwt.decode(fastify.jwt.sign({ foo: 'bar', nbf: payloadClaim }, { notBefore: '1h' }))
+  t.assert.notStrictEqual(withNotBefore.nbf, payloadClaim)
+  t.assert.ok(Math.abs(withNotBefore.nbf - (nowInSeconds + oneHourInSeconds)) <= 5)
+
+  const withoutSignOptions = fastify.jwt.decode(fastify.jwt.sign({ foo: 'bar', exp: payloadClaim, nbf: payloadClaim }))
+  t.assert.strictEqual(withoutSignOptions.exp, payloadClaim)
+  t.assert.strictEqual(withoutSignOptions.nbf, payloadClaim)
 })
