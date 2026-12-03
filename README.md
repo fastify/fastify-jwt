@@ -940,7 +940,7 @@ When the plugin is registered with `decoratorName`, the decoded token is stored 
 
 ```ts
 // fastify-jwt.d.ts
-import "@fastify/jwt"
+import { UserType } from "@fastify/jwt"
 
 declare module "@fastify/jwt" {
   interface FastifyJWT {
@@ -951,7 +951,7 @@ declare module "@fastify/jwt" {
 
 declare module "fastify" {
   interface FastifyRequest {
-    jwtUser: { id: number, name: string }
+    jwtUser: UserType // resolves to the `user` type declared above
   }
 }
 

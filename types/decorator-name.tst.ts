@@ -1,10 +1,11 @@
 import fastify from 'fastify'
-import fastifyJwt from '..'
+import fastifyJwt, { UserType } from '..'
 import { expect } from 'tstyche'
 
 // type the custom `decoratorName` as shown in the README:
 // `FastifyRequest` lives in 'fastify', so it is augmented there,
-// while `user` in `FastifyJWT` keeps typing the decoded/formatted user
+// while `user` in `FastifyJWT` keeps typing the decoded/formatted user,
+// which the exported `UserType` resolves to
 interface UserPayload { id: number }
 interface DecodedUser { id: number, name: string }
 
@@ -17,7 +18,7 @@ declare module '..' {
 
 declare module 'fastify' {
   interface FastifyRequest {
-    jwtUser: DecodedUser
+    jwtUser: UserType
   }
 }
 
