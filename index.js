@@ -400,11 +400,22 @@ function fastifyJwt (fastify, options, next) {
     }
 
     if (typeof signerConfig.callback === 'function') {
-      const token = localSigner(payload)
-      signerConfig.callback(null, token)
+      deliver(localSigner, payload, signerConfig.callback)
     } else {
       return localSigner(payload)
     }
+  }
+
+  function deliver (fn, arg, callback) {
+    const result = fn(arg)
+    if (result && typeof result.then === 'function') {
+      result.then(
+        value => process.nextTick(callback, null, value),
+        error => process.nextTick(callback, error)
+      )
+      return
+    }
+    callback(null, result)
   }
 
   function verify (token, options, callback) {
@@ -427,8 +438,7 @@ function fastifyJwt (fastify, options, next) {
     }
 
     if (typeof verifierConfig.callback === 'function') {
-      const result = localVerifier(token)
-      verifierConfig.callback(null, result)
+      deliver(localVerifier, token, verifierConfig.callback)
     } else {
       return localVerifier(token)
     }

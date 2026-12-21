@@ -132,3 +132,70 @@ test('Async key provider errors should be resolved internally with cache', async
 
   t.assert.strictEqual(response.statusCode, 401)
 })
+
+function callbackResult (fn) {
+  return new Promise((resolve) => {
+    let calls = 0
+    fn((err, result) => {
+      calls++
+      // let a second, unexpected call surface before resolving
+      setImmediate(() => resolve({ err, result, calls }))
+    })
+  })
+}
+
+test('fastify.jwt.sign and verify deliver async key results to the callback', async function (t) {
+  const fastify = Fastify()
+  await fastify.register(jwt, { secret: 'supersecret' }).ready()
+  const key = async () => 'supersecret'
+
+  const signed = await callbackResult(cb => fastify.jwt.sign({ foo: 'bar' }, { key }, cb))
+  t.assert.strictEqual(signed.err, null)
+  t.assert.strictEqual(typeof signed.result, 'string')
+  t.assert.strictEqual(signed.calls, 1)
+
+  const verified = await callbackResult(cb => fastify.jwt.verify(signed.result, { key }, cb))
+  t.assert.strictEqual(verified.err, null)
+  t.assert.strictEqual(verified.result.foo, 'bar')
+  t.assert.strictEqual(verified.calls, 1)
+})
+
+test('fastify.jwt.verify delivers async key verification errors to the callback', async function (t) {
+  const fastify = Fastify()
+  await fastify.register(jwt, { secret: 'supersecret' }).ready()
+
+  const token = createSigner({ key: 'another secret' })({ foo: 'bar' })
+  const { err, result, calls } = await callbackResult(cb =>
+    fastify.jwt.verify(token, { key: async () => 'supersecret' }, cb)
+  )
+
+  t.assert.strictEqual(err.code, 'FAST_JWT_INVALID_SIGNATURE')
+  t.assert.strictEqual(result, undefined)
+  t.assert.strictEqual(calls, 1)
+})
+
+test('fastify.jwt.verify delivers errors to the callback with a plugin-level async secret', async function (t) {
+  const fastify = Fastify()
+  await fastify.register(jwt, { secret: async () => 'supersecret' }).ready()
+
+  const token = createSigner({ key: 'another secret' })({ foo: 'bar' })
+  const { err, result, calls } = await callbackResult(cb => fastify.jwt.verify(token, cb))
+
+  t.assert.strictEqual(err.code, 'FAST_JWT_INVALID_SIGNATURE')
+  t.assert.strictEqual(result, undefined)
+  t.assert.strictEqual(calls, 1)
+})
+
+test('fastify.jwt.sign and verify deliver callback-style key results to the callback', async function (t) {
+  const fastify = Fastify()
+  await fastify.register(jwt, { secret: 'supersecret' }).ready()
+  const key = (decoded, done) => done(null, 'supersecret')
+
+  const signed = await callbackResult(cb => fastify.jwt.sign({ foo: 'bar' }, { key }, cb))
+  t.assert.strictEqual(signed.err, null)
+  t.assert.strictEqual(typeof signed.result, 'string')
+
+  const verified = await callbackResult(cb => fastify.jwt.verify(signed.result, { key }, cb))
+  t.assert.strictEqual(verified.err, null)
+  t.assert.strictEqual(verified.result.foo, 'bar')
+})
