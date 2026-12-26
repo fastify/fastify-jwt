@@ -114,6 +114,86 @@ test('undefined per-call options preserve global defaults', async function (t) {
   t.assert.strictEqual(decodeResponse.json().code, 'FST_JWT_AUTHORIZATION_TOKEN_INVALID')
 })
 
+test('direct verify honors global decode.checkTyp', async function (t) {
+  const fastify = Fastify()
+  await fastify.register(jwt, {
+    secret,
+    decode: { checkTyp: 'JWT' }
+  })
+  await fastify.register(jwt, {
+    secret,
+    namespace: 'custom',
+    decode: { checkTyp: 'JWT' }
+  })
+  await fastify.ready()
+  t.after(() => fastify.close())
+
+  const validToken = createSigner({ key: secret, typ: 'JWT' })({ value: true })
+  const wrongTypeToken = createSigner({ key: secret, typ: 'logout+jwt' })({ value: true })
+  const missingTypeToken = createSigner({ key: secret, header: { typ: undefined } })({ value: true })
+
+  for (const decorator of [fastify.jwt, fastify.jwt.custom]) {
+    t.assert.strictEqual(decorator.verify(validToken).value, true)
+    for (const token of [wrongTypeToken, missingTypeToken]) {
+      t.assert.throws(
+        () => decorator.verify(token),
+        error => error.code === TokenError.codes.invalidType
+      )
+    }
+  }
+
+  await new Promise((resolve) => {
+    fastify.jwt.verify(validToken, function (error, payload) {
+      t.assert.ifError(error)
+      t.assert.strictEqual(payload.value, true)
+      resolve()
+    })
+  })
+
+  await new Promise((resolve) => {
+    fastify.jwt.verify(wrongTypeToken, { key: async () => secret }, function (error, payload) {
+      t.assert.strictEqual(error.code, TokenError.codes.invalidType)
+      t.assert.strictEqual(payload, undefined)
+      resolve()
+    })
+  })
+
+  t.assert.throws(
+    () => fastify.jwt.verify(wrongTypeToken, { allowedIss: undefined }),
+    error => error.code === TokenError.codes.invalidType
+  )
+
+  const customToken = createSigner({ key: secret, typ: 'custom+jwt' })({ value: true })
+  t.assert.strictEqual(
+    fastify.jwt.verify(customToken, { checkTyp: 'custom+jwt' }).value,
+    true
+  )
+
+  t.assert.throws(
+    () => fastify.jwt.verify('not-a-token'),
+    error => error.code === TokenError.codes.malformed
+  )
+})
+
+test('global verify.checkTyp takes precedence over global decode.checkTyp', async function (t) {
+  const fastify = Fastify()
+  await fastify.register(jwt, {
+    secret,
+    decode: { checkTyp: 'JWT' },
+    verify: { checkTyp: 'custom+jwt' }
+  })
+  await fastify.ready()
+  t.after(() => fastify.close())
+
+  const customToken = createSigner({ key: secret, typ: 'custom+jwt' })({ value: true })
+  const defaultTypToken = createSigner({ key: secret, typ: 'JWT' })({ value: true })
+  t.assert.strictEqual(fastify.jwt.verify(customToken).value, true)
+  t.assert.throws(
+    () => fastify.jwt.verify(defaultTypToken),
+    error => error.code === TokenError.codes.invalidType
+  )
+})
+
 test('route methods reject mixed flat and nested options', async function (t) {
   const fastify = Fastify()
   await fastify.register(jwt, { secret })

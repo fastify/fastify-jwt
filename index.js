@@ -392,7 +392,13 @@ function fastifyJwt (fastify, options, next) {
   }
 
   function checkAndMergeVerifyOptions (options, callback) {
-    return checkAndMergeOptions(options, verifyOptions, false, callback)
+    const config = checkAndMergeOptions(options, verifyOptions, false, callback)
+    // Honor the global decode.checkTyp option when verifying directly as well.
+    // An explicit checkTyp in the verify options takes precedence.
+    if (decodeOptions.checkTyp !== undefined && config.options.checkTyp === undefined) {
+      config.options.checkTyp = decodeOptions.checkTyp
+    }
+    return config
   }
 
   function sign (payload, options, callback) {
