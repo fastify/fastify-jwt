@@ -632,7 +632,7 @@ See [Custom decorator name](#custom-decorator-name) for the TypeScript typing.
 ### `decode`
 
 * `complete`: Return an object with the decoded header, payload, signature, and input (the token part before the signature), instead of just the content of the payload. Default is `false`.
-* `checkTyp`: When validating the decoded header, setting this option forces the check of the typ property against this value. Example: `checkTyp: 'JWT'`. Default is `undefined`.
+* `checkTyp`: When validating the decoded header, setting this option forces the check of the typ property against this value. Example: `checkTyp: 'JWT'`. When configured globally, this check is also enforced by `fastify.jwt.verify()`, unless an explicit `verify.checkTyp` option is provided. Default is `undefined`.
 
 ### `sign`
 
