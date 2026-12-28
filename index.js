@@ -336,9 +336,10 @@ function fastifyJwt (fastify, options, next) {
         throw new BadRequestError()
       }
     } else if (request.headers.authorization && !onlyCookie && /^Bearer\s/i.test(request.headers.authorization)) {
-      const parts = request.headers.authorization.split(' ')
-      if (parts.length === 2 && parts[1]) {
-        token = parts[1]
+      // RFC 7235 allows one or more spaces between the scheme and the token
+      const match = /^Bearer +([^ ]+)$/i.exec(request.headers.authorization)
+      if (match) {
+        token = match[1]
       } else {
         throw new BadRequestError()
       }
