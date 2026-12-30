@@ -1623,7 +1623,7 @@ test('decode', async function (t) {
 })
 
 test('errors', async function (t) {
-  t.plan(16)
+  t.plan(17)
 
   const fastify = Fastify()
   fastify.register(jwt, {
@@ -1815,6 +1815,21 @@ test('errors', async function (t) {
     const error = JSON.parse(response.payload)
     t.assert.strictEqual(error.message, 'Format is Authorization: Bearer [token]')
     t.assert.strictEqual(response.statusCode, 400)
+  })
+
+  await t.test('Bearer authorization with multiple spaces', async function (t) {
+    t.plan(1)
+
+    const token = fastify.jwt.sign({ foo: 'bar' })
+    const response = await fastify.inject({
+      method: 'get',
+      url: '/verify',
+      headers: {
+        authorization: `Bearer  ${token}`
+      }
+    })
+
+    t.assert.strictEqual(response.statusCode, 200)
   })
 
   await t.test('Expired token error', async function (t) {
