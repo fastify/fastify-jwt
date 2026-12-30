@@ -700,7 +700,7 @@ function fastifyJwt (fastify, options, next) {
 }
 
 module.exports = fp(fastifyJwt, {
-  fastify: '5.x',
+  fastify: '6.x',
   name: '@fastify/jwt'
 })
 module.exports.default = fastifyJwt
