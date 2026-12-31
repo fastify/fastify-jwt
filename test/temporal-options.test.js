@@ -181,14 +181,11 @@ test('direct APIs merge per-call options over global temporal defaults', async f
     error => error.code === TokenError.codes.expired
   )
 
-  let callbackCalled = false
-  t.assert.throws(
-    () => fastify.jwt.verify(oldToken, { allowedIss: 'local' }, function () {
-      callbackCalled = true
-    }),
-    error => error.code === TokenError.codes.expired
-  )
-  t.assert.strictEqual(callbackCalled, false)
+  const { error, result } = await new Promise((resolve) => {
+    fastify.jwt.verify(oldToken, { allowedIss: 'local' }, (error, result) => resolve({ error, result }))
+  })
+  t.assert.strictEqual(error.code, TokenError.codes.expired)
+  t.assert.strictEqual(result, undefined)
 })
 
 test('registration and direct APIs accept zero and convert finite numbers from seconds to milliseconds', async function (t) {

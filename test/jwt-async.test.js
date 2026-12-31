@@ -144,6 +144,38 @@ function callbackResult (fn) {
   })
 }
 
+test('fastify.jwt.sign and verify deliver static key errors to the callback', async function (t) {
+  const fastify = Fastify()
+  await fastify.register(jwt, { secret: 'supersecret' }).ready()
+  t.after(() => fastify.close())
+
+  const token = fastify.jwt.sign({ exp: 1 })
+  const failures = [
+    [cb => fastify.jwt.sign({ exp: -1 }, cb), 'FAST_JWT_INVALID_CLAIM_VALUE'],
+    [cb => fastify.jwt.verify(token, cb), 'FAST_JWT_EXPIRED'],
+    [cb => fastify.jwt.sign({ foo: 'bar' }, { jti: 42 }, cb), 'FAST_JWT_INVALID_OPTION'],
+    [cb => fastify.jwt.verify(token, { requiredClaims: 'sub' }, cb), 'FAST_JWT_INVALID_OPTION']
+  ]
+
+  for (const [run, code] of failures) {
+    const { err, result, calls } = await callbackResult(run)
+    t.assert.strictEqual(err.code, code)
+    t.assert.strictEqual(result, undefined)
+    t.assert.strictEqual(calls, 1)
+  }
+})
+
+test('fastify.jwt.sign does not catch errors thrown by the callback', async function (t) {
+  const fastify = Fastify()
+  await fastify.register(jwt, { secret: 'supersecret' }).ready()
+  t.after(() => fastify.close())
+
+  const callbackError = new Error('callback failed')
+  const callback = t.mock.fn(() => { throw callbackError })
+  t.assert.throws(() => fastify.jwt.sign({ foo: 'bar' }, callback), error => error === callbackError)
+  t.assert.strictEqual(callback.mock.callCount(), 1)
+})
+
 test('fastify.jwt.sign and verify deliver async key results to the callback', async function (t) {
   const fastify = Fastify()
   await fastify.register(jwt, { secret: 'supersecret' }).ready()
