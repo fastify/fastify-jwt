@@ -407,19 +407,17 @@ function fastifyJwt (fastify, options, next) {
     assert(signer, 'unable to sign: secret is configured in verify mode')
 
     let localSigner = signer
-
-    let localOptions
+    let signerConfig
     try {
       assertFlatOptions(options, 'fastify.jwt.sign', 'reply.jwtSign')
-      localOptions = typeof options === 'function' ? options : convertTemporalProps(options)
+      const localOptions = typeof options === 'function' ? options : convertTemporalProps(options)
+      signerConfig = checkAndMergeSignOptions(localOptions, callback)
+      if (options && typeof options !== 'function') {
+        localSigner = createSigner(signerConfig.options)
+      }
     } catch (error) {
       if (typeof callback === 'function') return callback(error)
       throw error
-    }
-    const signerConfig = checkAndMergeSignOptions(localOptions, callback)
-
-    if (options && typeof options !== 'function') {
-      localSigner = createSigner(signerConfig.options)
     }
 
     if (typeof signerConfig.callback === 'function') {
@@ -430,7 +428,14 @@ function fastifyJwt (fastify, options, next) {
   }
 
   function deliver (fn, arg, callback) {
-    const result = fn(arg)
+    let result
+    try {
+      result = fn(arg)
+    } catch (error) {
+      process.nextTick(callback, error)
+      return
+    }
+
     if (result && typeof result.then === 'function') {
       result.then(
         value => process.nextTick(callback, null, value),
@@ -446,19 +451,17 @@ function fastifyJwt (fastify, options, next) {
     assert(secretOrPublicKey, 'missing secret')
 
     let localVerifier = verifier
-
-    let localOptions
+    let verifierConfig
     try {
       assertFlatOptions(options, 'fastify.jwt.verify', 'request.jwtVerify')
-      localOptions = typeof options === 'function' ? options : convertTemporalProps(options, true)
+      const localOptions = typeof options === 'function' ? options : convertTemporalProps(options, true)
+      verifierConfig = checkAndMergeVerifyOptions(localOptions, callback)
+      if (options && typeof options !== 'function') {
+        localVerifier = getVerifier(verifierConfig.options)
+      }
     } catch (error) {
       if (typeof callback === 'function') return callback(error)
       throw error
-    }
-    const verifierConfig = checkAndMergeVerifyOptions(localOptions, callback)
-
-    if (options && typeof options !== 'function') {
-      localVerifier = getVerifier(verifierConfig.options)
     }
 
     if (typeof verifierConfig.callback === 'function') {
